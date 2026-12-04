@@ -3,7 +3,7 @@
 apiVersion: apps/v1
 kind: Deployment 
 metadata:
-  name: fb-deploy
+  name: Karthik patel
   labels:
     app: fb-app
     env: prod
@@ -24,6 +24,6 @@ spec:
     spec:
       containers: 
       - name: facebook-container
-        image: karthikpatelmarkhale/k8s
+        image: karthikpatelmarkhale/k8s:k8s-1
         ports:
         - containerPort: 8080
