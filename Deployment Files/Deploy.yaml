@@ -4,6 +4,7 @@ apiVersion: apps/v1
 kind: Deployment 
 metadata:
   name: Karthik patel
+  namespace: mkp-prod
   labels:
     app: fb-app
     env: prod
