@@ -25,6 +25,6 @@ spec:
     spec:
       containers: 
       - name: facebook-container
-        image: karthikpatelmarkhale/k8s:6
+        image: karthikpatelmarkhale/k8s:10
         ports:
         - containerPort: 8080
