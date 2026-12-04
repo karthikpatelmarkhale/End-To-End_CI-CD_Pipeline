@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     tools {
-        maven 'maven_3.9.16'
+        maven 'Maven_3.10.2'
     }
 
     stages {
@@ -10,52 +10,40 @@ pipeline {
         stage('Checkout') {
             steps {
                 echo 'Checkout Git repo'
+
                 git branch: 'main',
-                    url: 'https://github.com/devopstraininghub/mindcircuit17d.git'   // Application code repo
+                    url: 'https://github.com/karthikpatelmarkhale/End-To-End_CI-CD_Pipeline.git'
             }
         }
 
-     stage('Build & Unit Test') {
+        stage('Build & Unit Test') {
             steps {
+                echo 'Build and run unit tests'
                 sh 'mvn clean test'
             }
         }
 
-
-        // stage('SonarQube Scan') {
-        //     steps {
-        //         echo 'Scanning project'
-        //         sh 'ls -ltr'
-
-        //         sh '''
-        //             mvn sonar:sonar \
-        //             -Dsonar.host.url=http://52.55.221.218:9000 \
-        //             -Dsonar.token=squ_0f39becdb864b01079c7ca1c09c68e6d1353446f
-        //         '''
-        //     }
-        // }
-
-
         stage('SonarQube Scan') {
             steps {
-                withSonarQubeEnv('SonarQube'){
+                echo 'Scanning project'
 
+                withSonarQubeEnv('SonarQube') {
                     sh '''
-                        mvn clean sonar:sonar
+                        mvn verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
                     '''
                 }
             }
         }
 
-
         stage('Quality Gate') {
             steps {
-                timeout(time: 5, unit: 'MINUTES') {
+                echo 'Checking SonarQube Quality Gate'
+
+                timeout(time: 1, unit: 'MINUTES') {
                     waitForQualityGate abortPipeline: true
                 }
             }
         }
-
 
         stage('Build Artifact') {
             steps {
@@ -69,63 +57,61 @@ pipeline {
                 echo 'Build Docker Image'
 
                 sh '''
-                    docker build -t devopshubg333/batch17d:${BUILD_NUMBER} -f Dockerfile .
+                    docker build -t karthikpatelmarkhale/k8s:${BUILD_NUMBER} -f Dockerfile .
                 '''
             }
         }
 
         stage('Scan Docker Image using Trivy') {
             steps {
-                echo 'Scanning Image'
+                echo 'Scanning Docker Image'
 
                 sh '''
-                 trivy image --severity CRITICAL --exit-code 1 devopshubg333/batch17d:${BUILD_NUMBER}
-                 '''
-              
+                    trivy image --severity CRITICAL --exit-code 1 karthikpatelmarkhale/k8s:${BUILD_NUMBER}
+                '''
             }
         }
 
         stage('Push to Docker Hub') {
             steps {
-                script {
-                    withCredentials([string(credentialsId: 'dockerhub', variable: 'dockerhub')]) {
+                echo 'Login and push Docker image'
 
-                        sh '''
-                            docker login -u devopshubg333 -p ${dockerhub}
-                        '''
+                withCredentials([
+                    string(credentialsId: 'dockerhub', variable: 'DOCKER_PASS')
+                ]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login \
+                            -u karthikpatelmarkhale --password-stdin
 
-                        sh '''
-                            docker push devopshubg333/batch17d:${BUILD_NUMBER}
-                        '''
-                    }
-
-                    echo 'Pushed to Docker Hub'
+                        docker push karthikpatelmarkhale/k8s:${BUILD_NUMBER}
+                    '''
                 }
             }
         }
 
         stage('Update GitOps Repo') {
-
             environment {
-                GIT_REPO_NAME = "mindcircuit17d"
-                GIT_USER_NAME = "devopstraininghub"
+                GIT_REPO_NAME = 'End-To-End_CI-CD_Pipeline'
+                GIT_USER_NAME = 'karthikpatelmarkhale'
             }
 
             steps {
-                echo 'Update Deployment File in GitOps Repo'
+                echo 'Update Deployment File in GitHub'
 
-                withCredentials([string(credentialsId: 'githubtoken', variable: 'githubtoken')]) {
-
+                withCredentials([
+                    string(credentialsId: 'githubtoken', variable: 'GITHUB_TOKEN')
+                ]) {
                     sh '''
-                        git config user.email "madhu@gmail.com"
-                        git config user.name "Madhu"
+                        git config user.email "karthikpatelmarkhale@gmail.com"
+                        git config user.name "karthik"
 
-                        sed -i "s/batch17d:.*/batch17d:${BUILD_NUMBER}/g" deploymentfiles/deploy.yaml
+                        sed -i "s|image: karthikpatelmarkhale/k8s.*|image: karthikpatelmarkhale/k8s:${BUILD_NUMBER}|" "Deployment Files/Deploy.yaml"
 
-                        git add .
+                        git add "Deployment Files/Deploy.yaml"
+
                         git commit -m "Update deployment image to version ${BUILD_NUMBER}" || true
 
-                        git push https://${githubtoken}@github.com/${GIT_USER_NAME}/${GIT_REPO_NAME}.git HEAD:main
+                        git push https://${GITHUB_TOKEN}@github.com/${GIT_USER_NAME}/${GIT_REPO_NAME}.git HEAD:main
                     '''
                 }
             }
